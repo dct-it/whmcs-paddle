@@ -1,0 +1,12 @@
+{
+  "schema": "1.0",
+  "type": "whmcs-gateways",
+  "name": "dctitpaddle",
+  "license": "proprietary",
+  "category": "payments",
+  "description": {
+    "name": "DCT IT Paddle",
+    "tagline": "Cards, PayPal, Apple Pay and Google Pay in USD with Paddle Billing."
+  },
+  "authors": [{ "name": "DCT IT", "homepage": "https://dctit.host/" }]
+}
