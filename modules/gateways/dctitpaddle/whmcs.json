@@ -2,7 +2,7 @@
   "schema": "1.0",
   "type": "whmcs-gateways",
   "name": "dctitpaddle",
-  "license": "proprietary",
+  "license": "MIT",
   "category": "payments",
   "description": {
     "name": "DCT IT Paddle",

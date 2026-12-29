@@ -51,4 +51,4 @@ php modules/gateways/dctitpaddle/reconcile.php
 
 ## Licence
 
-There is no open source licence yet. All rights reserved by DCT IT.
+[MIT](LICENSE)
