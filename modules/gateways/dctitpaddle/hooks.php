@@ -90,13 +90,13 @@ add_hook('ClientAreaPaymentMethods', 1, static function (): array {
         $module->savedCards->listFor((int) ((new WHMCS\Authentication\CurrentUser())->client()->id ?? 0))) ?? []];
 });
 
-// Billing > Automatic payments, for clients who have any.
+// Billing > Automatic payments, for clients who have any or may have a saved card.
 add_hook('ClientAreaPrimaryNavbar', 1, static function ($navbar): void {
     dctitpaddle_safely('the menu', static function (Module $module) use ($navbar): void {
         $clientId = (int) ((new WHMCS\Authentication\CurrentUser())->client()->id ?? 0);
         $billing  = $clientId > 0 ? $navbar->getChild('Billing') : null;
 
-        if ($billing !== null && $module->subscriptions->has($clientId)) {
+        if ($billing !== null && ($module->subscriptions->has($clientId) || $module->savedCards->mayHave($clientId))) {
             $billing->addChild('dctitpaddle-autopay', [
                 'label' => DCTIT\Paddle\Support\Lang::get('autopay_title'),
                 'uri'   => $module->settings->pageUrl(),

@@ -22,6 +22,12 @@ final class SavedCards
     ) {
     }
 
+    /** Without asking Paddle, so the menu can use it on every page. */
+    public function mayHave(int $clientId): bool
+    {
+        return $this->customer($clientId) !== null;
+    }
+
     /** @return array[] */
     public function listFor(int $clientId): array
     {
