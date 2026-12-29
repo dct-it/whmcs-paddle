@@ -412,28 +412,35 @@ final class SubscriptionService
     }
 
     /**
-     * The lines of this subscription, and the fees if it is the first one on
-     * the invoice. Other things on the invoice are not charged: the customer
+     * The lines of this subscription with their part of our fee, and a late fee if
+     * it is the first one on the invoice. Other things on the invoice are not charged: the customer
      * didn't agree to pay those automatically.
      *
      * @param array<string,Renewable> $stay
      */
     private function itemsOfInvoice(object $sub, object $invoice, array $stay): array
     {
-        $lines   = $this->invoices->lines((int) $invoice->id);
-        $isFirst = true;
+        $lines  = $this->invoices->lines((int) $invoice->id);
+        $before = [];
 
         foreach ($lines as $line) {
             $other = $this->renewables->find($line->key)?->subscriptionId;
+            $row   = $other && $other !== $sub->subscription_id ? $this->subscriptions->find($other) : null;
 
-            if ($other && $other !== $sub->subscription_id
-                && (int) ($this->subscriptions->find($other)->id ?? PHP_INT_MAX) < (int) $sub->id) {
-                $isFirst = false;
+            if ($row !== null && (int) $row->id < (int) $sub->id) {
+                $before[(int) $row->id][] = $line;
             }
         }
 
-        $mine = array_values(array_filter($lines, static fn (InvoiceLine $line): bool =>
-            isset($stay[$line->key]) || ($isFirst && in_array($line->type, ['dctitgatewayfee', 'LateFee'], true))));
+        $isFee = static fn (InvoiceLine $line): bool => $line->type === 'dctitgatewayfee';
+        $mine  = array_values(array_filter($lines, static fn (InvoiceLine $line): bool => !$isFee($line)
+            && (isset($stay[$line->key]) || ($before === [] && $line->type === 'LateFee'))));
+        $fee   = $this->feeShare(array_filter($lines, $isFee), $lines, $mine, $before, (int) $sub->client_id);
+
+        if ($fee !== null) {
+            $mine[] = $fee;
+        }
+
         $sum    = round(array_sum(array_map(static fn (InvoiceLine $line): float => $line->amount, $mine)), 2);
         $amount = min($sum, $this->invoices->outstanding($invoice));
 
@@ -449,6 +456,36 @@ final class SubscriptionService
             : [ItemBuilder::item(implode(', ', array_map(static fn (Renewable $one): string => $one->name, $stay)), $amount, (int) $invoice->id, $cycle)];
 
         return [$items, $amount];
+    }
+
+    /**
+     * The part of the invoice's fee that belongs to these lines. Whoever pays the
+     * last part takes what is left, so the invoice always ends at exactly zero.
+     *
+     * @param InvoiceLine[] $fees
+     * @param InvoiceLine[] $lines
+     * @param InvoiceLine[] $mine
+     * @param array<int,InvoiceLine[]> $before What older subscriptions pay on this invoice.
+     */
+    private function feeShare(array $fees, array $lines, array $mine, array $before, int $clientId): ?InvoiceLine
+    {
+        $total = static fn (array $some): float => round(array_sum(array_map(static fn (InvoiceLine $line): float => $line->amount, $some)), 2);
+        $left  = $total($fees);
+
+        if ($fees === [] || $mine === []) {
+            return null;
+        }
+
+        ksort($before);
+
+        foreach ($before as $theirs) {
+            $left = max(0.0, round($left - $this->fee($clientId, $total($theirs)), 2));
+        }
+
+        $covered = count($mine) + count($fees) + array_sum(array_map('count', $before));
+        $share   = $covered >= count($lines) ? $left : min($left, $this->fee($clientId, $total($mine)));
+
+        return $share > 0 ? new InvoiceLine(reset($fees)->key, reset($fees)->name, round($share, 2), 'dctitgatewayfee') : null;
     }
 
     /** Until the next renewal invoice exists: the normal prices. */
